@@ -209,8 +209,10 @@ curl -s localhost:8790/api/v1/tree  # hosts → departments → agents</code></p
 <tr><td><code>agents</code></td><td>one row per agent (host + kind + name is unique): department, status, state, detail (JSONB), status_changed_at</td></tr>
 <tr><td><code>agent_events</code></td><td>one row per status change: old_status, new_status, at</td></tr>
 </table></div>
-<p>The GET endpoints have no authentication for now, because the backend listens only on this host. Before the MiniBot of another host
-can report, put an HTTPS reverse proxy in front (this host already runs Caddy) and add authentication to the GET endpoints too.</p>
+<p>Public addresses: MiniBots on other hosts report to <code>https://agent-status.palettex.ca</code> (only
+<code>POST /api/v1/report</code> is reachable there, protected by the token). The dashboard is at
+<code>https://agent-space.palettex.ca</code>, behind a user name and password, because the GET endpoints themselves
+have no authentication. Details: <code>agent-space/backend/README.md</code>.</p>
 
 <h2 id="next">Next step: switch to MQTT?</h2>
 <p>It helps to look at this in two parts, because "real time" covers two different paths:</p>

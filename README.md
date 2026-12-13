@@ -85,14 +85,13 @@ This is only a display name; you can change it at any time. AgentSpace recognise
 **AgentSpace (`agent_status`)** — the server must be able to reach the backend:
 
 ```ini
-AGENT_SPACE_URL=https://agentspace.example.com     # where the backend is reachable from this server
+AGENT_SPACE_URL=https://agent-status.palettex.ca   # public address of the AgentSpace backend
 AGENT_SPACE_TOKEN=...                              # AGENT_SPACE_TOKEN from agent-space/backend/.env
 ```
 
-The backend currently listens only on `127.0.0.1:8790` of the server it runs on, so another server cannot
-reach it yet. Before a second server can report, put the backend behind an HTTPS reverse proxy (for example
-Caddy forwarding a hostname to `127.0.0.1:8790`) and use that address here. Without these two settings
-`!agents` still works in Slack; nothing is sent to the backend.
+This address accepts reports from any server that sends the right token. The dashboard is at
+<https://agent-space.palettex.ca> (user name and password). Without these two settings `!agents` still
+works in Slack; nothing is sent to the backend.
 
 **Claude (`claude_chat`)** — on the new server:
 

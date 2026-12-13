@@ -1,0 +1,17 @@
+[Unit]
+Description=MiniBot (host monitor and chat bot)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+Environment=PYTHONUNBUFFERED=1
+Environment=PATH=__HOME__/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=__DIR__/.venv/bin/python src/mini-bot.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

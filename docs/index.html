@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniBot documentation</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1c2330; --muted:#5d6778; --line:#d9dee7; --code:#eef1f6;
+          --core:#1f6feb; --slack:#7b3fa0; --cpu:#c2571a; --agent:#0f8a6a; --claude:#a3466b; --back:#5d6778; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151b; --card:#1b2029; --text:#e6e9ef; --muted:#9aa5b6; --line:#2f3745; --code:#232a36;
+            --core:#6ea8ff; --slack:#c58be6; --cpu:#f0935a; --agent:#4fd1ac; --claude:#f08bb4; --back:#9aa5b6; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); line-height:1.7;
+         font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:32px 20px 80px; }
+  h1 { font-size:1.9rem; margin:0 0 4px; }
+  h2 { font-size:1.3rem; margin:48px 0 12px; padding-bottom:6px; border-bottom:2px solid var(--line); }
+  h3 { font-size:1.05rem; margin:22px 0 6px; }
+  .lead { color:var(--muted); margin-top:0; }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin-top:18px; }
+  nav a { font-size:.88rem; padding:4px 12px; border:1px solid var(--line); border-radius:999px;
+          color:var(--text); text-decoration:none; background:var(--card); }
+  code { background:var(--code); padding:1px 6px; border-radius:4px; font-size:.9em;
+         font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  pre { background:var(--code); padding:14px 16px; border-radius:8px; overflow-x:auto; line-height:1.5; }
+  pre code { background:none; padding:0; }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; background:var(--card); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:.85rem; color:var(--muted); }
+  tr:last-child td { border-bottom:none; }
+  .diagram { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
+  .zone { border:2px dashed var(--line); border-radius:12px; padding:14px; }
+  .zone > b { display:block; font-size:.8rem; color:var(--muted); margin-bottom:10px; }
+  .row { display:flex; flex-wrap:wrap; gap:12px; }
+  .box { flex:1 1 170px; border:2px solid var(--c); border-radius:10px; padding:9px 12px; background:var(--bg); }
+  .box b { color:var(--c); display:block; }
+  .box small { color:var(--muted); display:block; line-height:1.45; }
+  .wire { text-align:center; color:var(--muted); font-size:.85rem; padding:8px 0; }
+  .note { background:var(--card); border-left:4px solid var(--core); padding:10px 14px; border-radius:0 8px 8px 0; }
+</style>
+</head>
+<body>
+<main>
+<h1>MiniBot</h1>
+<p class="lead">One MiniBot is installed on each host. It starts on boot, stays in the background, and gets its abilities
+from modules: chatting over Slack, watching the CPU, and reporting the status of every Docker container and Python
+program on the host to AgentSpace.</p>
+<nav>
+  <a href="#arch">Architecture</a><a href="#modules">Modules</a><a href="#write">Add a module</a><a href="#install">Install</a>
+  <a href="#slack">Connect Slack</a><a href="#agent">agent-status and the backend</a><a href="#next">Next step: MQTT?</a><a href="#files">Files</a>
+</nav>
+
+<h2 id="arch">Architecture</h2>
+<div class="diagram">
+  <div class="row">
+    <div class="box" style="--c:var(--slack)"><b>Slack</b><small>the user sends messages and receives warnings</small></div>
+    <div class="box" style="--c:var(--back)"><b>AgentSpace backend + PostgreSQL</b><small>stores the status of every host and every agent</small></div>
+  </div>
+  <div class="wire">▲ Socket Mode (the host connects out; no public URL needed) &nbsp;&nbsp;&nbsp;&nbsp; ▲ REST: <code>POST /api/v1/report</code> every 30 seconds</div>
+  <div class="zone"><b>One host | systemd service mini-bot | src/mini-bot.py</b>
+    <div class="row" style="margin-bottom:12px">
+      <div class="box" style="--c:var(--core)"><b>core.py (the Bot object)</b><small>reads .env, registers <code>!commands</code>, <code>notify()</code> reaches the user, <code>every()</code> schedules background work</small></div>
+    </div>
+    <div class="row">
+      <div class="box" style="--c:var(--slack)"><b>slack_chat</b><small>sends and receives Slack messages; is the outlet for notify</small></div>
+      <div class="box" style="--c:var(--cpu)"><b>cpu_monitor</b><small><code>!cpu</code>; warns when the CPU stays above 20% for 1 hour</small></div>
+      <div class="box" style="--c:var(--agent)"><b>agent_status</b><small><code>!agents</code>; reports Docker and Python program status</small></div>
+      <div class="box" style="--c:var(--claude)"><b>claude_chat</b><small>text that is not a command is answered by <code>claude -p</code></small></div>
+    </div>
+  </div>
+</div>
+<p>The key rule: <b>modules never import each other</b>; they only work together through the <code>bot</code> object.
+For example, cpu_monitor only calls <code>bot.notify()</code> and does not know Slack exists. Without slack_chat the warning
+still goes to the log and the other modules keep working. A module that fails to load, or is missing its settings, is the only one skipped.</p>
+
+<h2 id="modules">Modules</h2>
+<p>One ability = one folder in <code>src/modules/</code>. Folder names use underscores (a Python package name cannot contain <code>-</code>);
+in <code>MODULES</code> in <code>.env</code> both <code>slack-chat</code> and <code>slack_chat</code> work. Leave it empty to load every module.</p>
+<div class="scroll"><table>
+<tr><th>Module</th><th>Ability</th><th>Chat commands</th><th>Main settings</th></tr>
+<tr><td><code>slack_chat</code></td><td>Talks with the user over Slack (direct message, or @mention in a channel). Only answers people in <code>ALLOWED_USER_IDS</code>.</td>
+    <td>— (forwards all commands)</td><td><code>SLACK_BOT_TOKEN</code> <code>SLACK_APP_TOKEN</code> <code>ALLOWED_USER_IDS</code></td></tr>
+<tr><td><code>cpu_monitor</code></td><td>Shows the CPU right now. Keeps watching, tells the user when the CPU stays above 20% for 60 minutes, and again when it recovers.</td>
+    <td><code>!cpu</code></td><td><code>CPU_ALERT_PERCENT</code> <code>CPU_ALERT_MINUTES</code> <code>CPU_ALERT_SAMPLES</code></td></tr>
+<tr><td><code>agent_status</code></td><td>Finds every Docker container and custom Python background program, and reports them on a timer to the AgentSpace backend, which writes them to the database.</td>
+    <td><code>!agents</code></td><td><code>AGENT_SPACE_URL</code> <code>AGENT_SPACE_TOKEN</code> <code>AGENT_STATUS_INTERVAL</code></td></tr>
+<tr><td><code>claude_chat</code></td><td>Runs <code>claude -p</code> on the host to answer free text; one conversation keeps one session.</td>
+    <td><code>!new</code> <code>!token</code></td><td><code>CLAUDE_CODE_OAUTH_TOKEN</code> <code>CLAUDE_PERMISSION_MODE</code> …</td></tr>
+<tr><td>(built into core)</td><td></td><td><code>!help</code> <code>!ping</code></td><td><code>BOT_HOST_NAME</code> <code>MODULES</code> <code>LOG_LEVEL</code></td></tr>
+</table></div>
+
+<h3>How the CPU warning is decided</h3>
+<p>60 minutes are cut into 6 slices, each the average CPU use over 10 minutes. One message is sent only when <b>all 6 slices</b>
+are above 20%. After that, as soon as one slice is at or below 20%, a "recovered" message is sent and the count starts again.
+Restarting MiniBot also starts the count again.</p>
+
+<h2 id="write">Add a module</h2>
+<p>Create <code>src/modules/&lt;name&gt;/__init__.py</code>, define <code>setup(bot)</code>, and restart the service. That is all.</p>
+<pre><code># src/modules/disk_monitor/__init__.py
+import shutil
+from core import ModuleSkipped
+
+def setup(bot):
+    limit = float(bot.get("DISK_ALERT_PERCENT", "90"))      # read .env
+
+    def used() -&gt; float:
+        d = shutil.disk_usage("/")
+        return 100 * d.used / d.total
+
+    @bot.command("disk", "disk usage of /")                 # adds the !disk command
+    def _disk(args, conversation):
+        return f"`{bot.host_name}` disk {used():.0f}%"
+
+    def check():
+        if used() &gt; limit:
+            bot.notify(f":warning: `{bot.host_name}` disk is {used():.0f}% full")   # message the user
+
+    bot.every(3600, check, "disk-monitor")                  # run in the background once an hour</code></pre>
+<div class="scroll"><table>
+<tr><th>What bot offers</th><th>Use</th></tr>
+<tr><td><code>bot.get(key, default)</code> / <code>bot.get_bool(key)</code></td><td>read a setting from <code>.env</code></td></tr>
+<tr><td><code>@bot.command(name, help)</code></td><td>register the <code>!name</code> command; the function receives <code>(args, conversation)</code> and returns the reply text</td></tr>
+<tr><td><code>bot.notify(text)</code></td><td>send a message to the user (through the loaded notifiers; today that is a Slack direct message)</td></tr>
+<tr><td><code>bot.every(seconds, func, name)</code></td><td>run again and again in a background thread; a failed round is only logged</td></tr>
+<tr><td><code>bot.notifiers.append(func)</code></td><td>add a new way to reach the user (for example LINE or email)</td></tr>
+<tr><td><code>bot.text_handler = func</code></td><td>take over text that is not a command (used by claude_chat)</td></tr>
+<tr><td><code>raise ModuleSkipped("reason")</code></td><td>skip the module when this host cannot run it (missing token, missing program)</td></tr>
+<tr><td><code>bot.host_name</code> <code>bot.state_dir</code> <code>bot.modules</code></td><td>host name, a writable folder for state, the loaded modules</td></tr>
+</table></div>
+
+<h2 id="install">Install and operate</h2>
+<pre><code>cd ~/sourceCode/miniBot
+scripts/install.sh                  # creates .env and .venv, installs and starts the systemd service (safe to run again)
+
+journalctl -u mini-bot -f           # follow the log
+sudo systemctl restart mini-bot     # after editing .env or adding a module
+.venv/bin/python -m unittest discover tests
+scripts/uninstall.sh                # remove the service</code></pre>
+<p>The service is named <code>mini-bot</code>. It starts on boot and restarts 10 seconds after a crash. Every setting is in <code>.env</code>
+(the template and an explanation of each setting are in <a href="env-template/README.md">env-template/README.md</a>).</p>
+
+<h2 id="slack">Connect Slack</h2>
+<div class="note">One Slack app can serve only one bot at a time (Socket Mode delivers each message to just one connection).
+So the MiniBot of every host needs its own Slack app and <b>must not</b> share tokens with another bot.</div>
+<h3>Steps</h3>
+<ol>
+  <li>Go to <a href="https://api.slack.com/apps">api.slack.com/apps</a> → Create New App → From a manifest, and paste <code>docs/slack-app-template/slack-app-manifest.yaml</code> (one app per host). Full steps: <a href="slack-app-template/README.md">slack-app-template/README.md</a>.</li>
+  <li>Put the Bot User OAuth Token (<code>xoxb-</code>) into <code>SLACK_BOT_TOKEN</code>, the App-Level Token (<code>connections:write</code>, <code>xapp-</code>) into <code>SLACK_APP_TOKEN</code>, and your own member ID into <code>ALLOWED_USER_IDS</code>.</li>
+  <li>To use claude: run <code>claude setup-token</code>, then <code>scripts/set-claude-token.sh</code>.</li>
+  <li><code>sudo systemctl restart mini-bot</code>, then send <code>!ping</code> in Slack to test.</li>
+</ol>
+
+<h2 id="agent">agent-status and the AgentSpace backend</h2>
+<h3>What counts as an agent</h3>
+<div class="scroll"><table>
+<tr><th>kind</th><th>Source</th><th>department</th><th>status</th></tr>
+<tr><td><code>docker</code></td><td>every container listed by <code>docker ps -a</code></td><td>the Docker Compose project name (<code>standalone</code> when there is none)</td>
+    <td>running → <code>working</code>; exited / created / paused → <code>idle</code>; unhealthy / restarting / dead → <code>error</code>; a removed container is deleted</td></tr>
+<tr><td><code>process</code></td><td>Python programs run by a normal user (not root), outside containers, that are not system tools; add other programs with <code>AGENT_PROCESS_MATCH</code></td>
+    <td>the name of the program's working directory</td><td>running → <code>working</code>; once the program has ended the backend deletes it</td></tr>
+</table></div>
+<p>How this maps to AgentSpace: host = office, department = department (a cubicle area), agent = employee;
+<code>working</code> means at the desk, <code>idle</code> means not working.</p>
+
+<h3>Data flow (phase 1: REST)</h3>
+<p>Every <code>AGENT_STATUS_INTERVAL</code> seconds (default 30) MiniBot sends a snapshot of the whole host in one request, with the header <code>Authorization: Bearer &lt;AGENT_SPACE_TOKEN&gt;</code>:</p>
+<pre><code>POST {AGENT_SPACE_URL}/api/v1/report
+{
+  "device_id": "0c0871bd…",        // fixed id of this MiniBot, created once in state/device_id
+  "host": "LightsailAgent",        // display name (BOT_HOST_NAME); can be changed at any time
+  "info": {"hostname": "ip-172-26-6-190", "os": "Linux-…", "cpu_count": 2, "bot_version": "0.1.0", "modules": ["agent_status", …]},
+  "cpu_percent": 12.5, "mem_percent": 54.3, "load1": 0.8, "report_interval": 30,
+  "agents": [
+    {"kind": "docker", "name": "test-base-dashboard-1", "department": "test-base",
+     "status": "working", "state": "Up 5 days", "detail": {"image": "…", "ports": "80/tcp", "service": "dashboard"}},
+    {"kind": "process", "name": "mini-bot", "department": "miniBot",
+     "status": "working", "state": "pid 956297, up 2h", "detail": {"pid": 956297, "command": "…"}}
+  ]
+}</code></pre>
+<p>A device is identified by <code>device_id</code>, never by its name. Renaming a host with <code>BOT_HOST_NAME</code>
+only changes the label on the same device; it does not create a second one. The id lives in <code>state/device_id</code>:
+do not copy that file to another server, or the two would be treated as one device.</p>
+<p>In one transaction the backend updates the host, inserts or updates each agent, and writes an event whenever a status changed.
+An agent that was reported before but is absent this time (a container that was removed, a program that ended) is deleted.
+When the backend cannot be reached MiniBot logs it once and tries again on the next round (each report is a full snapshot, so nothing is lost).</p>
+
+<h3>The backend (temporary version)</h3>
+<p>Location: <code>~/sourceCode/agent-space/backend</code>. FastAPI + PostgreSQL 16, run with Docker Compose (project name <code>agent-space</code>),
+listening only on this host at <code>127.0.0.1:8790</code>. Interactive API docs: <code>http://127.0.0.1:8790/docs</code>.
+A simple dashboard is served at <code>http://127.0.0.1:8791</code>.</p>
+<pre><code>cd ~/sourceCode/agent-space/backend
+docker compose up -d --build        # start / update
+docker compose logs -f backend
+curl -s localhost:8790/api/v1/tree  # hosts → departments → agents</code></pre>
+<div class="scroll"><table>
+<tr><th>API</th><th>Description</th></tr>
+<tr><td><code>POST /api/v1/report</code></td><td>MiniBot reports a snapshot (token required)</td></tr>
+<tr><td><code>GET /api/v1/hosts</code></td><td>every host; <code>online</code> = the last report is younger than 3 report intervals</td></tr>
+<tr><td><code>GET /api/v1/tree</code></td><td>hosts → departments → agents, for the dashboard and the future 3D front end</td></tr>
+<tr><td><code>GET /api/v1/agents/{id}/events</code></td><td>the status history of one agent</td></tr>
+<tr><td><code>GET /health</code></td><td>whether the backend and the database are working</td></tr>
+</table></div>
+<div class="scroll"><table>
+<tr><th>Table</th><th>Content</th></tr>
+<tr><td><code>hosts</code></td><td>one row per host: device_id (identity), name (display name), info (JSONB), cpu_percent, mem_percent, load1, report_interval, last_seen_at</td></tr>
+<tr><td><code>agents</code></td><td>one row per agent (host + kind + name is unique): department, status, state, detail (JSONB), status_changed_at</td></tr>
+<tr><td><code>agent_events</code></td><td>one row per status change: old_status, new_status, at</td></tr>
+</table></div>
+<p>The GET endpoints have no authentication for now, because the backend listens only on this host. Before the MiniBot of another host
+can report, put an HTTPS reverse proxy in front (this host already runs Caddy) and add authentication to the GET endpoints too.</p>
+
+<h2 id="next">Next step: switch to MQTT?</h2>
+<p>It helps to look at this in two parts, because "real time" covers two different paths:</p>
+<div class="scroll"><table>
+<tr><th>Path</th><th>Recommendation</th><th>Why</th></tr>
+<tr><td>MiniBot → backend</td><td>Stay on REST, but send as soon as something changes: listen to <code>docker events</code> and report the moment a container starts or stops. Keep the timed report as a heartbeat.</td>
+    <td>No broker to run, and the delay drops from 30 seconds to under 1 second. Only the trigger inside <code>agent_status</code> changes.</td></tr>
+<tr><td>Backend → web page</td><td>Push changes to the browser with SSE (Server-Sent Events) or WebSocket.</td><td>Browsers support both natively; the 3D view can update at once, without polling.</td></tr>
+<tr><td>MQTT</td><td>Introduce it when the backend needs to send commands to MiniBot (for example restarting a container from the web page), or when there are many hosts.</td>
+    <td>MQTT is strong at two-way traffic and many devices, and its Last Will tells you at once when a host goes offline. At that point only <code>send()</code> in <code>agent_status</code> needs replacing.</td></tr>
+</table></div>
+
+<h2 id="files">Files</h2>
+<pre><code>miniBot/
+├── src/                     the code
+│   ├── mini-bot.py          main program: loads the modules, then stays running
+│   ├── core.py              the Bot object (settings, commands, notifications, background scheduling)
+│   └── modules/
+│       ├── slack_chat/      Slack chat
+│       ├── cpu_monitor/     CPU query and warning
+│       ├── agent_status/    collect.py finds the agents; __init__.py reports them to the backend
+│       └── claude_chat/     claude -p
+├── scripts/                 install / uninstall / set-claude-token
+├── systemd/                 template of mini-bot.service
+├── tests/                   unit tests
+├── docs/                    this document; env-template/ settings template; slack-app-template/ Slack app template
+├── .env                     the settings of this host (copied from docs/env-template/.env.example)
+└── state/                   runtime data (device id, conversation sessions, token date)
+
+agent-space/
+├── backend/
+│   ├── app/main.py          FastAPI: the whole API
+│   ├── schema.sql           the tables (applied at every start)
+│   ├── docker-compose.yml   backend + PostgreSQL + dashboard
+│   └── .env                 database password and API token
+└── frontend/                the dashboard (one static page served by nginx)</code></pre>
+</main>
+</body>
+</html>

@@ -1,0 +1,32 @@
+# https://api.slack.com/apps -> Create New App -> From a manifest -> paste this file.
+# Create ONE Slack app PER COMPUTER (name it after the machine): with Socket Mode,
+# Slack delivers each message to only one connection of an app, so two computers
+# sharing one app would answer at random.
+display_information:
+  name: minibot-myhost
+  description: MiniBot of one computer
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: minibot-myhost
+    always_online: true
+oauth_config:
+  scopes:
+    bot:
+      - app_mentions:read
+      - chat:write
+      - im:history
+      - reactions:write
+settings:
+  event_subscriptions:
+    bot_events:
+      - app_mention
+      - message.im
+  interactivity:
+    is_enabled: false
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

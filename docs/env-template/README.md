@@ -76,7 +76,7 @@ one message, and one more when the CPU recovers.
 | --- | --- | --- |
 | `AGENT_SPACE_URL` | `http://127.0.0.1:8790` | Address of the AgentSpace backend. When the backend is on another computer, use that computer's HTTPS address |
 | `AGENT_SPACE_TOKEN` | none | The backend's API token: `AGENT_SPACE_TOKEN` in `agent-space/backend/.env`. When the backend is on the same computer, `install.sh` fills it in |
-| `AGENT_STATUS_INTERVAL` | `30` | Seconds between two reports (minimum 5) |
+| `AGENT_STATUS_INTERVAL` | `20` | Seconds between two reports (minimum 5) |
 | `AGENT_PROCESS_MATCH` | empty | Extra programs to report: any process whose command line contains one of these words, comma separated, for example `node,my-daemon`. Python programs are found automatically |
 | `AGENT_PROCESS_IGNORE` | `/tmp/` | Processes whose command line contains one of these words are not reported |
 

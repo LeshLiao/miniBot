@@ -59,7 +59,7 @@ program on the host to AgentSpace.</p>
     <div class="box" style="--c:var(--slack)"><b>Slack</b><small>the user sends messages and receives warnings</small></div>
     <div class="box" style="--c:var(--back)"><b>AgentSpace backend + PostgreSQL</b><small>stores the status of every host and every agent</small></div>
   </div>
-  <div class="wire">▲ Socket Mode (the host connects out; no public URL needed) &nbsp;&nbsp;&nbsp;&nbsp; ▲ REST: <code>POST /api/v1/report</code> every 30 seconds</div>
+  <div class="wire">▲ Socket Mode (the host connects out; no public URL needed) &nbsp;&nbsp;&nbsp;&nbsp; ▲ REST: <code>POST /api/v1/report</code> every 20 seconds</div>
   <div class="zone"><b>One host | systemd service mini-bot | src/mini-bot.py</b>
     <div class="row" style="margin-bottom:12px">
       <div class="box" style="--c:var(--core)"><b>core.py (the Bot object)</b><small>reads .env, registers <code>!commands</code>, <code>notify()</code> reaches the user, <code>every()</code> schedules background work</small></div>
@@ -166,13 +166,13 @@ So the MiniBot of every host needs its own Slack app and <b>must not</b> share t
 <code>working</code> means at the desk, <code>idle</code> means not working.</p>
 
 <h3>Data flow (phase 1: REST)</h3>
-<p>Every <code>AGENT_STATUS_INTERVAL</code> seconds (default 30) MiniBot sends a snapshot of the whole host in one request, with the header <code>Authorization: Bearer &lt;AGENT_SPACE_TOKEN&gt;</code>:</p>
+<p>Every <code>AGENT_STATUS_INTERVAL</code> seconds (default 20) MiniBot sends a snapshot of the whole host in one request, with the header <code>Authorization: Bearer &lt;AGENT_SPACE_TOKEN&gt;</code>:</p>
 <pre><code>POST {AGENT_SPACE_URL}/api/v1/report
 {
   "device_id": "0c0871bd…",        // fixed id of this MiniBot, created once in state/device_id
   "host": "LightsailAgent",        // display name (BOT_HOST_NAME); can be changed at any time
   "info": {"hostname": "ip-172-26-6-190", "os": "Linux-…", "cpu_count": 2, "bot_version": "0.1.0", "modules": ["agent_status", …]},
-  "cpu_percent": 12.5, "mem_percent": 54.3, "load1": 0.8, "report_interval": 30,
+  "cpu_percent": 12.5, "mem_percent": 54.3, "load1": 0.8, "report_interval": 20,
   "agents": [
     {"kind": "docker", "name": "test-base-dashboard-1", "department": "test-base",
      "status": "working", "state": "Up 5 days", "detail": {"image": "…", "ports": "80/tcp", "service": "dashboard"}},
@@ -219,7 +219,7 @@ have no authentication. Details: <code>agent-space/backend/README.md</code>.</p>
 <div class="scroll"><table>
 <tr><th>Path</th><th>Recommendation</th><th>Why</th></tr>
 <tr><td>MiniBot → backend</td><td>Stay on REST, but send as soon as something changes: listen to <code>docker events</code> and report the moment a container starts or stops. Keep the timed report as a heartbeat.</td>
-    <td>No broker to run, and the delay drops from 30 seconds to under 1 second. Only the trigger inside <code>agent_status</code> changes.</td></tr>
+    <td>No broker to run, and the delay drops from 20 seconds to under 1 second. Only the trigger inside <code>agent_status</code> changes.</td></tr>
 <tr><td>Backend → web page</td><td>Push changes to the browser with SSE (Server-Sent Events) or WebSocket.</td><td>Browsers support both natively; the 3D view can update at once, without polling.</td></tr>
 <tr><td>MQTT</td><td>Introduce it when the backend needs to send commands to MiniBot (for example restarting a container from the web page), or when there are many hosts.</td>
     <td>MQTT is strong at two-way traffic and many devices, and its Last Will tells you at once when a host goes offline. At that point only <code>send()</code> in <code>agent_status</code> needs replacing.</td></tr>

@@ -33,7 +33,7 @@ def send(url: str, token: str, payload: dict) -> dict:
 
 def setup(bot) -> None:
     url, token = bot.get("AGENT_SPACE_URL"), bot.get("AGENT_SPACE_TOKEN")
-    interval = max(5, int(bot.get("AGENT_STATUS_INTERVAL", "30")))
+    interval = max(5, int(bot.get("AGENT_STATUS_INTERVAL", "20")))
     match = bot.get("AGENT_PROCESS_MATCH").replace(",", " ").split()
     ignore = bot.get("AGENT_PROCESS_IGNORE", "/tmp/").replace(",", " ").split()
     last = {"result": "no report sent yet", "ok": None}

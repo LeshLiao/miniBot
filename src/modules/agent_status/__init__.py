@@ -4,6 +4,10 @@ Other modules add their own agents through bot.agent_sources (claude_chat adds i
 
 Phase 1 transport is a plain REST call every AGENT_STATUS_INTERVAL seconds: the whole
 snapshot in one POST (see send()). `!agents` shows the same snapshot in the chat.
+
+The interval can be changed on the AgentSpace dashboard, per device. The backend cannot reach
+MiniBot, so it puts the wanted interval in the answer to each report; MiniBot then follows it
+and remembers it in state/report_interval. From then on it wins over AGENT_STATUS_INTERVAL.
 """
 from __future__ import annotations
 
@@ -33,12 +37,29 @@ def send(url: str, token: str, payload: dict) -> dict:
         return json.load(response)
 
 
+def accepted_interval(wanted, current: int) -> int | None:
+    """The interval the backend asks for, when it is a usable number of seconds that differs from the current one."""
+    if isinstance(wanted, bool) or not isinstance(wanted, int) or not 5 <= wanted <= 3600 or wanted == current:
+        return None
+    return wanted
+
+
 def setup(bot) -> None:
     url, token = bot.get("AGENT_SPACE_URL"), bot.get("AGENT_SPACE_TOKEN")
-    interval = max(5, int(bot.get("AGENT_STATUS_INTERVAL", "20")))
+    interval_file = bot.state_dir / "report_interval"   # the interval chosen on the dashboard, when there is one
+    try:
+        chosen = accepted_interval(int(interval_file.read_text().strip()), 0)
+    except (OSError, ValueError):
+        chosen = None
+    current = {"interval": chosen or max(5, int(bot.get("AGENT_STATUS_INTERVAL", "20")))}
     match = bot.get("AGENT_PROCESS_MATCH").replace(",", " ").split()
     ignore = bot.get("AGENT_PROCESS_IGNORE", "/tmp/").replace(",", " ").split()
     last = {"result": "no report sent yet", "ok": None}
+    try:    # CPU percent this host can use all day (a burstable cloud instance); drawn as a line in AgentSpace
+        sustainable = float(bot.get("CPU_SUSTAINABLE_PERCENT"))
+        sustainable = sustainable if 0 < sustainable <= 100 else None
+    except ValueError:
+        sustainable = None
 
     def collect() -> list[dict]:
         agents = []
@@ -71,16 +92,21 @@ def setup(bot) -> None:
             "device_id": bot.device_id,   # identity; the name below can change at any time
             "host": bot.host_name,
             "info": {"hostname": socket.gethostname(), "os": platform.platform(), "cpu_count": psutil.cpu_count(), "bot_version": VERSION,
-                     "modules": bot.modules},
+                     "modules": bot.modules, **({"cpu_sustainable_percent": sustainable} if sustainable else {})},
             "cpu_percent": psutil.cpu_percent(interval=None),   # average since the previous report
             "mem_percent": psutil.virtual_memory().percent,
             "load1": psutil.getloadavg()[0],
-            "report_interval": interval,
+            "report_interval": current["interval"],
             "agents": collect(),
         }
         try:
             result = send(url, token, payload)
             ok, text = True, f"sent {result['agents']} agents ({result['changed']} changed)"
+            wanted = accepted_interval(result.get("report_interval"), current["interval"])
+            if wanted:
+                log.info("report interval changed on the dashboard: %ds -> %ds", current["interval"], wanted)
+                current["interval"] = wanted    # used for the next pause
+                interval_file.write_text(f"{wanted}\n")
         except Exception as exc:
             ok, text = False, f"backend unreachable: {exc}"
         if ok != last["ok"]:   # log only when it starts or stops working, not every round
@@ -101,7 +127,7 @@ def setup(bot) -> None:
 
     if url and token:
         psutil.cpu_percent(interval=None)  # start measuring
-        bot.every(interval, report, "agent-status")
-        log.info("reporting to %s every %ds", url, interval)
+        bot.every(lambda: current["interval"], report, "agent-status")
+        log.info("reporting to %s every %ds", url, current["interval"])
     else:
         log.warning("AGENT_SPACE_URL / AGENT_SPACE_TOKEN not set: `!agents` works, nothing is reported")

@@ -8,6 +8,7 @@ A module is a folder modules/<name>/ whose __init__.py defines `setup(bot)`. Ins
     bot.notifiers.append(func)           become a way to reach the user (slack_chat does this)
     bot.text_handler = func              answer free text: func(text, conversation) -> reply (claude_chat does this)
     bot.every(seconds, func, "name")     run func again and again in a background thread
+                                         (seconds may be a function, for a pause that can change)
     bot.agent_sources.append(func)       add agents to the AgentSpace report: func() -> list of agent dicts
     bot.device_id                        fixed id of this installation (bot.host_name is only a display name)
     raise ModuleSkipped("why")           when the module cannot run here (missing token, missing program...)
@@ -28,7 +29,7 @@ from typing import Callable
 from dotenv import load_dotenv
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent   # the miniBot folder (.env, state/, workspace/)
-VERSION = "0.3.1"
+VERSION = "0.5.0"
 log = logging.getLogger("core")
 
 
@@ -115,14 +116,17 @@ class Bot:
                 log.exception("a notifier failed")
 
     # --- background work ------------------------------------------------------------
-    def every(self, seconds: float, func: Callable[[], None], name: str, run_now: bool = True) -> None:
+    def every(self, seconds: float | Callable[[], float], func: Callable[[], None], name: str,
+              run_now: bool = True) -> None:
+        pause = seconds if callable(seconds) else lambda: seconds   # asked again before every sleep
+
         def loop() -> None:
             if not run_now:
-                time.sleep(seconds)
+                time.sleep(pause())
             while True:
                 try:
                     func()
                 except Exception:  # a failed round must not kill the thread
                     log.exception("%s failed", name)
-                time.sleep(seconds)
+                time.sleep(pause())
         threading.Thread(target=loop, name=name, daemon=True).start()

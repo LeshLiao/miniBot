@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from core import Bot  # noqa: E402
+from modules.agent_status import accepted_interval  # noqa: E402
 from modules.agent_status.collect import parse_claude_session, _proc_start, claude_agents, claude_model, default_claude_model, model_label, parse_docker_line, process_agents  # noqa: E402
 from modules.claude_chat import chat_agents, parse_output  # noqa: E402
 from modules.cpu_monitor import SustainedThreshold  # noqa: E402
@@ -57,6 +58,21 @@ class AgentStatus(unittest.TestCase):
             self.assertTrue(agents[0]["state"].startswith("interactive, busy"))
             self.assertTrue(agents[1]["state"].startswith("claude -p, idle"))
             self.assertEqual(claude_agents(Path(folder), skip_children_of=os.getppid()), [])
+
+    def test_report_interval_from_the_dashboard(self):
+        self.assertEqual([accepted_interval(v, 20) for v in (5, 60, 20, None, 4, 99999, "10", True, 7.5)],
+                         [5, 60, None, None, None, None, None, None, None])
+
+    def test_every_asks_for_the_pause_each_round(self):
+        import threading
+        bot, rounds, done = Bot(), [], threading.Event()
+        def pause():
+            rounds.append(1)
+            if len(rounds) >= 3:
+                done.set()
+            return 0.01
+        bot.every(pause, lambda: None, "test")
+        self.assertTrue(done.wait(2))
 
     def test_claude_session_names(self):
         session = {"pid": 1, "sessionId": "2b345494-3e60-4ea4", "cwd": "/srv/miniBot", "name": "minibot-fb", "nameSource": "derived"}

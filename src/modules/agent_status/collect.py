@@ -188,6 +188,7 @@ def claude_agents(sessions_dir: Path | None = None, skip_children_of: int | None
 
 
 _MODEL = re.compile(rb'"model":"(claude-[^"]+)"')
+_model_cache: dict[str, tuple[int, int, str]] = {}   # transcript path -> (mtime, size, model)
 
 
 def model_label(model_id: str) -> str:
@@ -205,13 +206,22 @@ def claude_model(session_id: str, projects_dir: Path | None = None) -> str:
     projects_dir = projects_dir or Path.home() / ".claude" / "projects"
     for path in projects_dir.glob(f"*/{session_id}.jsonl"):
         try:
-            with path.open("rb") as file:
-                file.seek(max(0, path.stat().st_size - 300_000))
-                found = _MODEL.findall(file.read())
+            stat = path.stat()
+            cached = _model_cache.get(str(path))
+            if cached and cached[:2] == (stat.st_mtime_ns, stat.st_size):
+                found_label = cached[2]     # the transcript has not changed: do not read 300 kB again
+            else:
+                with path.open("rb") as file:
+                    file.seek(max(0, stat.st_size - 300_000))
+                    found = _MODEL.findall(file.read())
+                found_label = model_label(found[-1].decode()) if found else ""
+                if len(_model_cache) > 500:
+                    _model_cache.clear()
+                _model_cache[str(path)] = (stat.st_mtime_ns, stat.st_size, found_label)
         except OSError:
             continue
-        if found:
-            return model_label(found[-1].decode())
+        if found_label:
+            return found_label
     return ""
 
 

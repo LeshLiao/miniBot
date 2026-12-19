@@ -156,6 +156,9 @@ is listed in the docstring of `src/core.py`, with a complete example in `docs/in
   Conversations of `claude_chat` are shown one row each and stay as Idle for a day after the last message.
   Turn all of this off with `AGENT_CLAUDE_SESSIONS=0`.
   The AgentSpace backend must be updated before MiniBot: an older backend rejects a report that has a Claude session in it.
+- **Report interval**: `AGENT_STATUS_INTERVAL` is only the starting value. On the AgentSpace dashboard you can
+  choose 5, 10, 15, 20 or 60 seconds for each server. MiniBot learns the choice from the answer to its next
+  report, so it takes effect within one interval, and keeps it in `state/report_interval`.
 - **Device ID**: the first time MiniBot starts on a server it creates a random ID (32 hex characters) and
   saves it in `state/device_id`. It is not derived from the hardware or the hostname. Every report to
   AgentSpace carries this ID, and AgentSpace uses it to tell servers apart. See it with `cat state/device_id`.

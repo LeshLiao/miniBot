@@ -76,9 +76,10 @@ one message, and one more when the CPU recovers.
 | --- | --- | --- |
 | `AGENT_SPACE_URL` | `http://127.0.0.1:8790` | Address of the AgentSpace backend. When the backend is on another computer, use that computer's HTTPS address |
 | `AGENT_SPACE_TOKEN` | none | The backend's API token: `AGENT_SPACE_TOKEN` in `agent-space/backend/.env`. When the backend is on the same computer, `install.sh` fills it in |
-| `AGENT_STATUS_INTERVAL` | `20` | Seconds between two reports (minimum 5) |
+| `AGENT_STATUS_INTERVAL` | `20` | Seconds between two reports (minimum 5). Only the starting value: once an interval is chosen for this computer on the AgentSpace dashboard, MiniBot keeps that one in `state/report_interval` and it wins over this setting. Delete that file to go back to this setting |
 | `AGENT_PROCESS_MATCH` | empty | Extra programs to report: any process whose command line contains one of these words, comma separated, for example `node,my-daemon`. Python programs are found automatically |
 | `AGENT_PROCESS_IGNORE` | `/tmp/` | Processes whose command line contains one of these words are not reported |
+| `CPU_SUSTAINABLE_PERCENT` | empty | For a burstable cloud server (AWS Lightsail, EC2 T instances): the CPU baseline of its plan in percent, for example `20`. AgentSpace draws it as a dashed line on the CPU chart of this computer: below it is the sustainable zone. Empty = no line |
 | `AGENT_CLAUDE_SESSIONS` | `1` | Report the running Claude Code sessions of this user, and the conversations of `claude_chat`. `0` turns it off |
 
 With `AGENT_SPACE_URL` or `AGENT_SPACE_TOKEN` empty, `!agents` still works; nothing is reported to the backend.

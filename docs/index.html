@@ -173,13 +173,15 @@ So the MiniBot of every host needs its own Slack app and <b>must not</b> share t
 {
   "device_id": "0c0871bd…",        // fixed id of this MiniBot, created once in state/device_id
   "host": "LightsailAgent",        // display name (BOT_HOST_NAME); can be changed at any time
-  "info": {"hostname": "ip-172-26-6-190", "os": "Linux-…", "cpu_count": 2, "bot_version": "0.2.1", "modules": ["agent_status", …]},
+  "info": {"hostname": "ip-172-26-6-190", "os": "Linux-…", "cpu_count": 2, "bot_version": "0.3.1", "modules": ["agent_status", …]},
   "cpu_percent": 12.5, "mem_percent": 54.3, "load1": 0.8, "report_interval": 20,
   "agents": [
     {"kind": "docker", "name": "test-base-dashboard-1", "department": "test-base",
      "status": "working", "state": "Up 5 days", "detail": {"image": "…", "ports": "80/tcp", "service": "dashboard"}},
     {"kind": "process", "name": "mini-bot", "department": "miniBot",
-     "status": "working", "state": "pid 956297, up 2h", "detail": {"pid": 956297, "command": "…"}}
+     "status": "working", "state": "pid 956297, up 2h", "detail": {"pid": 956297, "command": "…"}},
+    {"kind": "claude", "key": "2b345494-…", "name": "agent-space", "department": "agent-space",   // key = session id
+     "status": "idle", "state": "interactive, idle 3m, up 1h", "detail": {"pid": 1658020, "model": "Fable 5.2", "cwd": "…"}}
   ]
 }</code></pre>
 <p>A device is identified by <code>device_id</code>, never by its name. Renaming a host with <code>BOT_HOST_NAME</code>
@@ -208,7 +210,7 @@ curl -s localhost:8790/api/v1/tree  # hosts → departments → agents</code></p
 <div class="scroll"><table>
 <tr><th>Table</th><th>Content</th></tr>
 <tr><td><code>hosts</code></td><td>one row per host: device_id (identity), name (display name), info (JSONB), cpu_percent, mem_percent, load1, report_interval, last_seen_at</td></tr>
-<tr><td><code>agents</code></td><td>one row per agent (host + kind + name is unique): department, status, state, detail (JSONB), status_changed_at</td></tr>
+<tr><td><code>agents</code></td><td>one row per agent (host + kind + agent_key is unique; the key is the name, or for a Claude session its session id, so renaming a session keeps its row): department, status, state, detail (JSONB), status_changed_at</td></tr>
 <tr><td><code>agent_events</code></td><td>one row per status change: old_status, new_status, at</td></tr>
 </table></div>
 <p>Public addresses: MiniBots on other hosts report to <code>https://agent-status.palettex.ca</code> (only

@@ -9,7 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from core import Bot  # noqa: E402
-from modules.agent_status.collect import _proc_start, claude_agents, claude_model, default_claude_model, model_label, parse_docker_line, process_agents  # noqa: E402
+from modules.agent_status.collect import parse_claude_session, _proc_start, claude_agents, claude_model, default_claude_model, model_label, parse_docker_line, process_agents  # noqa: E402
 from modules.claude_chat import chat_agents, parse_output  # noqa: E402
 from modules.cpu_monitor import SustainedThreshold  # noqa: E402
 from modules.slack_chat import clean_prompt, split_message  # noqa: E402
@@ -40,7 +40,7 @@ class AgentStatus(unittest.TestCase):
         self.assertTrue(all(a["status"] == "working" for a in agents))
 
     def test_claude_sessions(self):
-        me = {"pid": os.getpid(), "procStart": _proc_start(os.getpid()), "sessionId": "abcdef12", "name": "shop",
+        me = {"pid": os.getpid(), "procStart": _proc_start(os.getpid()), "sessionId": "abcdef12", "name": "shop", "nameSource": "user",
               "cwd": "/srv/shop", "entrypoint": "cli", "status": "busy", "startedAt": 1000}
         with tempfile.TemporaryDirectory() as folder:
             files = {"1": me,
@@ -53,9 +53,19 @@ class AgentStatus(unittest.TestCase):
             agents = claude_agents(Path(folder))
             self.assertEqual([(a["name"], a["status"], a["department"]) for a in agents],
                              [("shop", "working", "shop"), ("shop #9999aa", "idle", "shop")])
+            self.assertEqual([a["key"] for a in agents], ["abcdef12", "9999aaaa"])   # the session id, not the name
             self.assertTrue(agents[0]["state"].startswith("interactive, busy"))
             self.assertTrue(agents[1]["state"].startswith("claude -p, idle"))
             self.assertEqual(claude_agents(Path(folder), skip_children_of=os.getppid()), [])
+
+    def test_claude_session_names(self):
+        session = {"pid": 1, "sessionId": "2b345494-3e60-4ea4", "cwd": "/srv/miniBot", "name": "minibot-fb", "nameSource": "derived"}
+        named = lambda **changes: parse_claude_session({**session, **changes}, 0)
+        self.assertEqual((named()["name"], named()["detail"]["title"]), ("miniBot 2b34549", ""))
+        titled = named(name="Fix the login", nameSource="auto")
+        self.assertEqual((titled["name"], titled["detail"]["title"]), ("miniBot 2b34549", "Fix the login"))
+        self.assertEqual(named(name="shop", nameSource="user")["name"], "shop")
+        self.assertEqual({named(**c)["key"] for c in ({}, {"name": "x", "nameSource": "user"})}, {"2b345494-3e60-4ea4"})
 
     def test_claude_model(self):
         self.assertEqual(model_label("claude-fable-5-2"), "Fable 5.2")

@@ -58,12 +58,12 @@ def setup(bot) -> None:
             except Exception:
                 log.exception("an agent source failed")
         unique: dict[tuple[str, str], dict] = {}
-        for agent in agents:    # the backend accepts one agent per (kind, name)
+        for agent in agents:    # the backend keeps one agent per (kind, key); the key is the name when there is none
             if agent["kind"] == "claude" and not agent["detail"].get("model"):
-                # Kept out of the name: the name is the identity, and the model can change with /model.
+                # Kept out of the name, so that the dashboard can show it in its own style.
                 agent["detail"]["model"] = (claude_model(agent["detail"].get("session_id", ""))
                                             or default_claude_model(agent["detail"].get("pid")))
-            unique.setdefault((agent["kind"], agent["name"]), agent)
+            unique.setdefault((agent["kind"], agent.get("key") or agent["name"]), agent)
         return list(unique.values())
 
     def report() -> None:

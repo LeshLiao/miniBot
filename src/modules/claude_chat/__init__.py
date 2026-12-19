@@ -45,7 +45,7 @@ def chat_agents(activity: dict[str, dict], department: str, now: float) -> list[
             status, state = "idle", f"claude -p, last answer {age} ago"
         else:
             status, state = "error", f"claude -p, failed {age} ago"
-        agents.append({"kind": "claude", "name": f"chat {conversation}"[:180], "department": department,
+        agents.append({"kind": "claude", "key": f"chat {conversation}"[:200], "name": f"chat {conversation}"[:180], "department": department,
                        "status": status, "state": state,
                        "detail": {"conversation": conversation, "session_id": run["session_id"] or "",
                                   "entrypoint": "claude_chat"}})

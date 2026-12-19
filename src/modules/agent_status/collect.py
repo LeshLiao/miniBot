@@ -2,6 +2,7 @@
 Claude Code session.
 
 Each agent is a dict: kind, name, department, status (working | idle | error), state, detail.
+An agent may also have a key: its identity for the backend. Without one, the name is the identity.
 Knows nothing about the backend, so it can be reused by any transport (REST now, MQTT later).
 """
 from __future__ import annotations
@@ -128,13 +129,24 @@ def parse_claude_session(data: dict, now: float) -> dict:
              f"waiting for {waiting_for}" if waiting_for else f"{data.get('status') or 'unknown'} {_age(max(0, now - since))}"]
     if data.get("startedAt"):
         words.append(f"up {_age(max(0, now - data['startedAt'] / 1000))}")
+    session_id = str(data.get("sessionId") or "")
+    # Name: the one the user gave (in the CLI or the desktop app). Without one, the folder and the first
+    # 7 characters of the session id, like a short git hash; Claude Code's own names change over time
+    # ("minibot-fb", then a title written from the first message), so the title only goes into detail.
+    if data.get("nameSource") == "user" and data.get("name"):
+        name, title = str(data["name"]), ""
+    else:
+        name = f"{cwd.name or 'claude'} {session_id[:7]}".strip()
+        title = str(data.get("name") or "") if data.get("nameSource") == "auto" else ""
     return {
         "kind": "claude",
-        "name": str(data.get("name") or cwd.name or "claude")[:180],
+        # The session id is the identity: when the user renames the session, the row and its history stay.
+        "key": (session_id or f"pid-{data.get('pid')}")[:200],
+        "name": name[:180],
         "department": cwd.name if cwd not in (Path("/"), Path.home()) else "host",
         "status": "working" if busy else "idle",
         "state": ", ".join(words),
-        "detail": {"pid": data.get("pid"), "session_id": data.get("sessionId", ""), "cwd": str(cwd),
+        "detail": {"pid": data.get("pid"), "session_id": session_id, "title": title[:200], "cwd": str(cwd),
                    "entrypoint": data.get("entrypoint", ""), "version": data.get("version", ""),
                    "started_at": data.get("startedAt")},
     }
@@ -168,7 +180,7 @@ def claude_agents(sessions_dir: Path | None = None, skip_children_of: int | None
     now, agents, names = time.time(), [], set()
     for data in sorted(sessions, key=lambda d: d.get("startedAt") or 0):   # the oldest keeps the plain name
         agent = parse_claude_session(data, now)
-        if agent["name"] in names:      # names are the identity: two sessions must not share one
+        if agent["name"] in names:      # two rows with one name cannot be told apart on the dashboard
             agent["name"] += f" #{str(data.get('sessionId') or data['pid'])[:6]}"
         names.add(agent["name"])
         agents.append(agent)

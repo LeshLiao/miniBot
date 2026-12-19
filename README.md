@@ -149,6 +149,10 @@ is listed in the docstring of `src/core.py`, with a complete example in `docs/in
 - **Claude Code sessions**: every running session of the user MiniBot runs as is reported, interactive ones
   and `claude -p` runs, with its model. MiniBot reads them from `~/.claude/sessions`, a folder Claude Code
   keeps for itself: after a Claude Code update that changes it, the sessions simply stop showing.
+  A session is shown under the name you gave it (`/rename`, or in the desktop app). Without one, its name is
+  the folder and the first 7 characters of its session id, like a short git hash: `miniBot 2b34549`. The title
+  Claude Code writes after the first message is shown below the name. A session is recognised by its session
+  id, so renaming it keeps the same row in AgentSpace.
   Conversations of `claude_chat` are shown one row each and stay as Idle for a day after the last message.
   Turn all of this off with `AGENT_CLAUDE_SESSIONS=0`.
   The AgentSpace backend must be updated before MiniBot: an older backend rejects a report that has a Claude session in it.

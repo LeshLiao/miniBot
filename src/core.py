@@ -28,7 +28,7 @@ from typing import Callable
 from dotenv import load_dotenv
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent   # the miniBot folder (.env, state/, workspace/)
-VERSION = "0.2.1"
+VERSION = "0.3.1"
 log = logging.getLogger("core")
 
 

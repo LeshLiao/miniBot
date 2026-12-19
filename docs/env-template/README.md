@@ -79,6 +79,7 @@ one message, and one more when the CPU recovers.
 | `AGENT_STATUS_INTERVAL` | `20` | Seconds between two reports (minimum 5) |
 | `AGENT_PROCESS_MATCH` | empty | Extra programs to report: any process whose command line contains one of these words, comma separated, for example `node,my-daemon`. Python programs are found automatically |
 | `AGENT_PROCESS_IGNORE` | `/tmp/` | Processes whose command line contains one of these words are not reported |
+| `AGENT_CLAUDE_SESSIONS` | `1` | Report the running Claude Code sessions of this user, and the conversations of `claude_chat`. `0` turns it off |
 
 With `AGENT_SPACE_URL` or `AGENT_SPACE_TOKEN` empty, `!agents` still works; nothing is reported to the backend.
 

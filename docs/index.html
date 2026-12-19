@@ -67,7 +67,7 @@ program on the host to AgentSpace.</p>
     <div class="row">
       <div class="box" style="--c:var(--slack)"><b>slack_chat</b><small>sends and receives Slack messages; is the outlet for notify</small></div>
       <div class="box" style="--c:var(--cpu)"><b>cpu_monitor</b><small><code>!cpu</code>; warns when the CPU stays above 20% for 1 hour</small></div>
-      <div class="box" style="--c:var(--agent)"><b>agent_status</b><small><code>!agents</code>; reports Docker and Python program status</small></div>
+      <div class="box" style="--c:var(--agent)"><b>agent_status</b><small><code>!agents</code>; reports Docker, Python program and Claude session status</small></div>
       <div class="box" style="--c:var(--claude)"><b>claude_chat</b><small>text that is not a command is answered by <code>claude -p</code></small></div>
     </div>
   </div>
@@ -85,7 +85,7 @@ in <code>MODULES</code> in <code>.env</code> both <code>slack-chat</code> and <c
     <td>— (forwards all commands)</td><td><code>SLACK_BOT_TOKEN</code> <code>SLACK_APP_TOKEN</code> <code>ALLOWED_USER_IDS</code></td></tr>
 <tr><td><code>cpu_monitor</code></td><td>Shows the CPU right now. Keeps watching, tells the user when the CPU stays above 20% for 60 minutes, and again when it recovers.</td>
     <td><code>!cpu</code></td><td><code>CPU_ALERT_PERCENT</code> <code>CPU_ALERT_MINUTES</code> <code>CPU_ALERT_SAMPLES</code></td></tr>
-<tr><td><code>agent_status</code></td><td>Finds every Docker container and custom Python background program, and reports them on a timer to the AgentSpace backend, which writes them to the database.</td>
+<tr><td><code>agent_status</code></td><td>Finds every Docker container, custom Python background program and Claude Code session, and reports them on a timer to the AgentSpace backend, which writes them to the database.</td>
     <td><code>!agents</code></td><td><code>AGENT_SPACE_URL</code> <code>AGENT_SPACE_TOKEN</code> <code>AGENT_STATUS_INTERVAL</code></td></tr>
 <tr><td><code>claude_chat</code></td><td>Runs <code>claude -p</code> on the host to answer free text; one conversation keeps one session.</td>
     <td><code>!new</code> <code>!token</code></td><td><code>CLAUDE_CODE_OAUTH_TOKEN</code> <code>CLAUDE_PERMISSION_MODE</code> …</td></tr>
@@ -161,6 +161,8 @@ So the MiniBot of every host needs its own Slack app and <b>must not</b> share t
     <td>running → <code>working</code>; exited / created / paused → <code>idle</code>; unhealthy / restarting / dead → <code>error</code>; a removed container is deleted</td></tr>
 <tr><td><code>process</code></td><td>Python programs run by a normal user (not root), outside containers, that are not system tools; add other programs with <code>AGENT_PROCESS_MATCH</code></td>
     <td>the name of the program's working directory</td><td>running → <code>working</code>; once the program has ended the backend deletes it</td></tr>
+<tr><td><code>claude</code></td><td>every running Claude Code session of this user (interactive, and <code>claude -p</code>), read from <code>~/.claude/sessions</code>; plus one row per <code>claude_chat</code> conversation of the last day</td>
+    <td>the name of the session's working directory</td><td>busy → <code>working</code>; waiting for the user → <code>idle</code> (shown as Idle); a failed <code>claude_chat</code> answer → <code>error</code>; a closed session is deleted. The model is in <code>detail.model</code></td></tr>
 </table></div>
 <p>How this maps to AgentSpace: host = office, department = department (a cubicle area), agent = employee;
 <code>working</code> means at the desk, <code>idle</code> means not working.</p>
@@ -171,7 +173,7 @@ So the MiniBot of every host needs its own Slack app and <b>must not</b> share t
 {
   "device_id": "0c0871bd…",        // fixed id of this MiniBot, created once in state/device_id
   "host": "LightsailAgent",        // display name (BOT_HOST_NAME); can be changed at any time
-  "info": {"hostname": "ip-172-26-6-190", "os": "Linux-…", "cpu_count": 2, "bot_version": "0.1.0", "modules": ["agent_status", …]},
+  "info": {"hostname": "ip-172-26-6-190", "os": "Linux-…", "cpu_count": 2, "bot_version": "0.2.1", "modules": ["agent_status", …]},
   "cpu_percent": 12.5, "mem_percent": 54.3, "load1": 0.8, "report_interval": 20,
   "agents": [
     {"kind": "docker", "name": "test-base-dashboard-1", "department": "test-base",

@@ -8,6 +8,7 @@ A module is a folder modules/<name>/ whose __init__.py defines `setup(bot)`. Ins
     bot.notifiers.append(func)           become a way to reach the user (slack_chat does this)
     bot.text_handler = func              answer free text: func(text, conversation) -> reply (claude_chat does this)
     bot.every(seconds, func, "name")     run func again and again in a background thread
+    bot.agent_sources.append(func)       add agents to the AgentSpace report: func() -> list of agent dicts
     bot.device_id                        fixed id of this installation (bot.host_name is only a display name)
     raise ModuleSkipped("why")           when the module cannot run here (missing token, missing program...)
 
@@ -27,7 +28,7 @@ from typing import Callable
 from dotenv import load_dotenv
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent   # the miniBot folder (.env, state/, workspace/)
-VERSION = "0.1.0"
+VERSION = "0.2.1"
 log = logging.getLogger("core")
 
 
@@ -47,6 +48,7 @@ class Bot:
         self.commands: dict[str, tuple[Callable[[str, str], str], str]] = {}
         self.notifiers: list[Callable[[str], None]] = []
         self.text_handler: Callable[[str, str], str] | None = None
+        self.agent_sources: list[Callable[[], list[dict]]] = []
 
         @self.command("help", "list the commands")
         def _help(args: str, conversation: str) -> str:

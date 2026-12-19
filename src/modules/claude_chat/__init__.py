@@ -2,6 +2,8 @@
 
 Sets bot.text_handler, so slack_chat sends every message that is not a `!command` here.
 One chat conversation (a DM, or a channel thread) keeps one continuous claude session.
+Each conversation is also shown in AgentSpace (through bot.agent_sources): Running while claude
+answers, then Idle for a day, so a short `claude -p` run is not missed between two reports.
 """
 from __future__ import annotations
 
@@ -11,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import threading
+import time
 from collections import defaultdict
 from datetime import date, timedelta
 from pathlib import Path
@@ -19,6 +22,34 @@ from core import ModuleSkipped, PROJECT_DIR
 
 log = logging.getLogger(__name__)
 MAX_SESSIONS = 500
+SHOWN_SECONDS = 86400   # a conversation stays in AgentSpace this long after its last message
+
+
+def _age(seconds: float) -> str:
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "m")):
+        if seconds >= size:
+            return f"{seconds / size:.0f}{unit}"
+    return f"{seconds:.0f}s"
+
+
+def chat_agents(activity: dict[str, dict], department: str, now: float) -> list[dict]:
+    """Conversations used lately -> agents. activity: conversation -> {running, ok, at, session_id}."""
+    agents = []
+    for conversation, run in activity.items():
+        if not run["running"] and now - run["at"] > SHOWN_SECONDS:
+            continue
+        age = _age(max(0, now - run["at"]))
+        if run["running"]:
+            status, state = "working", f"claude -p, answering for {age}"
+        elif run["ok"]:
+            status, state = "idle", f"claude -p, last answer {age} ago"
+        else:
+            status, state = "error", f"claude -p, failed {age} ago"
+        agents.append({"kind": "claude", "name": f"chat {conversation}"[:180], "department": department,
+                       "status": status, "state": state,
+                       "detail": {"conversation": conversation, "session_id": run["session_id"] or "",
+                                  "entrypoint": "claude_chat"}})
+    return agents
 
 
 def parse_output(stdout: str, stderr: str, returncode: int) -> tuple[str, str | None, bool]:
@@ -92,24 +123,44 @@ def setup(bot) -> None:
             return f"Could not start claude: {exc}", None, False
         return parse_output(proc.stdout, proc.stderr, proc.returncode)
 
+    # conversation -> its latest run, for AgentSpace. In memory only: empty again after a restart.
+    activity: dict[str, dict] = {}
+
+    def mark(conversation: str, **values) -> None:
+        with lock:
+            activity[conversation] = {"at": time.time(), **values}
+
     def answer(prompt: str, conversation: str) -> str:
         with lock:
             conversation_lock = conversation_locks[conversation]
         with conversation_lock, slots:  # one prompt at a time per conversation
             session_id = sessions.get(conversation)
-            text, new_id, ok = run_once(prompt, session_id)
-            if not ok and session_id:
-                log.warning("resume of session %s failed, starting a fresh session", session_id)
-                text, new_id, ok = run_once(prompt, None)
-            if new_id:
-                save_session(conversation, new_id)
+            mark(conversation, running=True, ok=True, session_id=session_id)
+            text, new_id, ok = "claude_chat failed", None, False
+            try:
+                text, new_id, ok = run_once(prompt, session_id)
+                if not ok and session_id:
+                    log.warning("resume of session %s failed, starting a fresh session", session_id)
+                    text, new_id, ok = run_once(prompt, None)
+                if new_id:
+                    save_session(conversation, new_id)
+            finally:
+                mark(conversation, running=False, ok=ok, session_id=new_id or session_id)
         return text if ok else f":warning: {text}"
 
+    def agents() -> list[dict]:
+        with lock:
+            snapshot = dict(activity)
+        return chat_agents(snapshot, PROJECT_DIR.name, time.time())
+
     bot.text_handler = answer
+    bot.agent_sources.append(agents)
 
     @bot.command("new", "forget this conversation and start a fresh claude session")
     def _new(args: str, conversation: str) -> str:
         save_session(conversation, None)
+        with lock:
+            activity.pop(conversation, None)
         return "Started a fresh session."
 
     @bot.command("token", "days left on the Claude token")

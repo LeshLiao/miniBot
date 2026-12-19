@@ -1,5 +1,6 @@
-"""agent-status: watches every Docker container and custom Python program on this host and
-reports them to the AgentSpace backend, which stores them in PostgreSQL.
+"""agent-status: watches every Docker container, custom Python program and Claude Code session on
+this host and reports them to the AgentSpace backend, which stores them in PostgreSQL.
+Other modules add their own agents through bot.agent_sources (claude_chat adds its conversations).
 
 Phase 1 transport is a plain REST call every AGENT_STATUS_INTERVAL seconds: the whole
 snapshot in one POST (see send()). `!agents` shows the same snapshot in the chat.
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import platform
 import socket
 import urllib.request
@@ -16,7 +18,7 @@ import psutil
 
 from core import VERSION
 
-from .collect import docker_agents, process_agents
+from .collect import claude_agents, claude_model, default_claude_model, docker_agents, process_agents
 
 log = logging.getLogger(__name__)
 ICONS = {"working": ":large_green_circle:", "idle": ":white_circle:", "error": ":red_circle:"}
@@ -44,7 +46,25 @@ def setup(bot) -> None:
             agents += docker_agents(bot.get("DOCKER_BIN", "docker"))
         except Exception as exc:  # no Docker here, or no permission: still report the processes
             log.warning("cannot list docker containers: %s", exc)
-        return agents + process_agents(match, ignore)
+        agents += process_agents(match, ignore)
+        if bot.get_bool("AGENT_CLAUDE_SESSIONS"):
+            try:   # claude_chat's own `claude -p` runs are left out here: it reports them per conversation
+                agents += claude_agents(skip_children_of=os.getpid() if bot.agent_sources else None)
+            except Exception as exc:
+                log.warning("cannot list claude sessions: %s", exc)
+        for source in bot.agent_sources:
+            try:
+                agents += source()
+            except Exception:
+                log.exception("an agent source failed")
+        unique: dict[tuple[str, str], dict] = {}
+        for agent in agents:    # the backend accepts one agent per (kind, name)
+            if agent["kind"] == "claude" and not agent["detail"].get("model"):
+                # Kept out of the name: the name is the identity, and the model can change with /model.
+                agent["detail"]["model"] = (claude_model(agent["detail"].get("session_id", ""))
+                                            or default_claude_model(agent["detail"].get("pid")))
+            unique.setdefault((agent["kind"], agent["name"]), agent)
+        return list(unique.values())
 
     def report() -> None:
         payload = {
@@ -67,7 +87,7 @@ def setup(bot) -> None:
             (log.info if ok else log.warning)("report to %s: %s", url, text)
         last.update(ok=ok, result=text)
 
-    @bot.command("agents", "status of every docker container and python program on this host")
+    @bot.command("agents", "status of every docker container, python program and claude session on this host")
     def _agents(args: str, conversation: str) -> str:
         departments: dict[str, list[dict]] = {}
         for agent in collect():
@@ -75,7 +95,7 @@ def setup(bot) -> None:
         lines = [f"*Agents on `{bot.host_name}`*"]
         for name in sorted(departments):
             lines.append(f"*{name}*")
-            lines += [f"- {ICONS[a['status']]} `{a['name']}` ({a['kind']}) {a['state']}"
+            lines += [f"- {ICONS[a['status']]} `{a['name']}` ({a['detail'].get('model') or a['kind']}) {a['state']}"
                       for a in sorted(departments[name], key=lambda a: a["name"])]
         return "\n".join(lines + [f"Backend: {last['result'] if url else 'AGENT_SPACE_URL is not set'}"])
 

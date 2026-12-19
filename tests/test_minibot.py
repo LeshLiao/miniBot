@@ -1,13 +1,16 @@
 """Run with: .venv/bin/python -m unittest discover tests"""
+import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from core import Bot  # noqa: E402
-from modules.agent_status.collect import parse_docker_line, process_agents  # noqa: E402
-from modules.claude_chat import parse_output  # noqa: E402
+from modules.agent_status.collect import _proc_start, claude_agents, claude_model, default_claude_model, model_label, parse_docker_line, process_agents  # noqa: E402
+from modules.claude_chat import chat_agents, parse_output  # noqa: E402
 from modules.cpu_monitor import SustainedThreshold  # noqa: E402
 from modules.slack_chat import clean_prompt, split_message  # noqa: E402
 
@@ -35,6 +38,48 @@ class AgentStatus(unittest.TestCase):
         agents = process_agents(ignore=[])
         self.assertEqual(len({a["name"] for a in agents}), len(agents))
         self.assertTrue(all(a["status"] == "working" for a in agents))
+
+    def test_claude_sessions(self):
+        me = {"pid": os.getpid(), "procStart": _proc_start(os.getpid()), "sessionId": "abcdef12", "name": "shop",
+              "cwd": "/srv/shop", "entrypoint": "cli", "status": "busy", "startedAt": 1000}
+        with tempfile.TemporaryDirectory() as folder:
+            files = {"1": me,
+                     "2": {**me, "sessionId": "9999aaaa", "entrypoint": "sdk-cli", "status": "idle", "startedAt": 2000},
+                     "3": {**me, "procStart": "1"},        # the pid now belongs to another program
+                     "4": {**me, "pid": 2 ** 22 + 1}}      # the session is gone
+            for name, data in files.items():
+                (Path(folder) / f"{name}.json").write_text(json.dumps(data))
+            (Path(folder) / "broken.json").write_text("{")
+            agents = claude_agents(Path(folder))
+            self.assertEqual([(a["name"], a["status"], a["department"]) for a in agents],
+                             [("shop", "working", "shop"), ("shop #9999aa", "idle", "shop")])
+            self.assertTrue(agents[0]["state"].startswith("interactive, busy"))
+            self.assertTrue(agents[1]["state"].startswith("claude -p, idle"))
+            self.assertEqual(claude_agents(Path(folder), skip_children_of=os.getppid()), [])
+
+    def test_claude_model(self):
+        self.assertEqual(model_label("claude-fable-5-2"), "Fable 5.2")
+        self.assertEqual(model_label("claude-opus-4-1-20250805[1m]"), "Opus 4.1")
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "proj").mkdir()
+            (Path(folder) / "proj" / "abcdef12.jsonl").write_text(
+                '{"message":{"model":"claude-opus-5-5"}}\n{"message":{"model":"<synthetic>"}}\n'
+                '{"message":{"model":"claude-fable-5-2"}}\n')
+            self.assertEqual(claude_model("abcdef12", Path(folder)), "Fable 5.2")
+            self.assertEqual(claude_model("00000000", Path(folder)), "")
+            self.assertEqual(claude_model("../../x", Path(folder)), "")
+            settings = Path(folder) / "settings.json"
+            self.assertEqual(default_claude_model(None, settings), "")      # no settings file
+            settings.write_text('{"model": "fable"}')
+            self.assertEqual(default_claude_model(None, settings), "Fable")
+
+    def test_chat_conversations(self):
+        activity = {"D1:dm": {"running": True, "ok": True, "at": 990, "session_id": None},
+                    "C1:5.5": {"running": False, "ok": False, "at": 900, "session_id": "s1"},
+                    "old:dm": {"running": False, "ok": True, "at": 1000 - 90000, "session_id": "s2"}}
+        self.assertEqual([(a["name"], a["status"], a["state"]) for a in chat_agents(activity, "miniBot", 1000)],
+                         [("chat D1:dm", "working", "claude -p, answering for 10s"),
+                          ("chat C1:5.5", "error", "claude -p, failed 2m ago")])
 
 
 class Chat(unittest.TestCase):

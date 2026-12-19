@@ -7,7 +7,7 @@ from modules, one folder in `src/modules/` each.
 | --- | --- | --- |
 | `slack_chat` | talk with the user over Slack | forwards all commands |
 | `cpu_monitor` | CPU right now; warns when it stays above 20% for an hour | `!cpu` |
-| `agent_status` | reports every Docker container and Python program to the AgentSpace backend | `!agents` |
+| `agent_status` | reports every Docker container, Python program and Claude Code session to the AgentSpace backend | `!agents` |
 | `claude_chat` | answers free text with `claude -p` | `!new`, `!token` |
 | built in | | `!help`, `!ping` |
 
@@ -146,6 +146,12 @@ is listed in the docstring of `src/core.py`, with a complete example in `docs/in
   are above 20%, and one more when the CPU recovers. Restarting the bot starts the count again.
 - **Which programs are reported**: Python programs run by a normal user, outside containers, that are not
   system tools. Add others with `AGENT_PROCESS_MATCH`, hide some with `AGENT_PROCESS_IGNORE`.
+- **Claude Code sessions**: every running session of the user MiniBot runs as is reported, interactive ones
+  and `claude -p` runs, with its model. MiniBot reads them from `~/.claude/sessions`, a folder Claude Code
+  keeps for itself: after a Claude Code update that changes it, the sessions simply stop showing.
+  Conversations of `claude_chat` are shown one row each and stay as Idle for a day after the last message.
+  Turn all of this off with `AGENT_CLAUDE_SESSIONS=0`.
+  The AgentSpace backend must be updated before MiniBot: an older backend rejects a report that has a Claude session in it.
 - **Device ID**: the first time MiniBot starts on a server it creates a random ID (32 hex characters) and
   saves it in `state/device_id`. It is not derived from the hardware or the hostname. Every report to
   AgentSpace carries this ID, and AgentSpace uses it to tell servers apart. See it with `cat state/device_id`.
